@@ -1,0 +1,6 @@
+com\luxeretail\notification\Notification.class
+com\luxeretail\notification\NotificationRepository.class
+com\luxeretail\notification\NotificationRequest.class
+com\luxeretail\notification\NotificationController.class
+com\luxeretail\notification\NotificationServiceApplication.class
+com\luxeretail\notification\NotificationService.class
