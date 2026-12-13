@@ -1,15 +1,19 @@
-# The web page + API gateway: just nginx (a small, fast web server) and two files.
-FROM nginx:1.27-alpine
+
+# Nginx running as an unprivileged user
+FROM nginxinc/nginx-unprivileged:1.27-alpine
+
+# Explicitly run as non-root (UID 101)
+USER 101
 
 # The shop web page
 COPY index.html /usr/share/nginx/html/index.html
 
-# The routing rules. The nginx image automatically fills in ${...} from
-# environment variables for every file in /etc/nginx/templates when it starts.
+# API gateway routing rules
 COPY templates/default.conf.template /etc/nginx/templates/default.conf.template
 
-EXPOSE 80
+# Nginx listens on an unprivileged port
+EXPOSE 8080
 
-# Docker (and the cloud's load balancer) check that nginx answers
+# Health check
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://localhost/ > /dev/null || exit 1
+  CMD wget -qO- http://localhost:8080/ > /dev/null || exit 1

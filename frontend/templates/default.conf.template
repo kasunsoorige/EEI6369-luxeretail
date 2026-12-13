@@ -12,7 +12,7 @@
 #  image works on your laptop and in Azure/AWS.
 # =====================================================================
 server {
-    listen 80;
+    listen 8080;
 
     # Needed when a service address starts with https:// (common in the cloud)
     proxy_ssl_server_name on;
