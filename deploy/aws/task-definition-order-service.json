@@ -1,0 +1,53 @@
+{
+  "_comment": "Reference ECS task definition for classic ECS (Fargate) instead of Express Mode. Replace <ACCOUNT>, <REGION>, the secret ARN suffix and the URLs. Register with: aws ecs register-task-definition --cli-input-json file://deploy/aws/task-definition-order-service.json (delete this _comment line first).",
+  "family": "luxeretail-order-service",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "512",
+  "memory": "1024",
+  "runtimePlatform": { "operatingSystemFamily": "LINUX", "cpuArchitecture": "X86_64" },
+  "executionRoleArn": "arn:aws:iam::<ACCOUNT>:role/ecsTaskExecutionRole",
+  "containerDefinitions": [
+    {
+      "name": "order-service",
+      "image": "<ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/luxeretail/order-service:v1",
+      "essential": true,
+      "portMappings": [{ "containerPort": 8083, "protocol": "tcp" }],
+      "environment": [
+        { "name": "DB_HOST", "value": "<order-db endpoint>.rds.amazonaws.com" },
+        { "name": "DB_PORT", "value": "5432" },
+        { "name": "DB_NAME", "value": "order_db" },
+        { "name": "DB_SSL_MODE", "value": "require" },
+        { "name": "DB_POOL_SIZE", "value": "5" },
+        { "name": "PRODUCT_SERVICE_URL", "value": "https://<product-service URL>" },
+        { "name": "INVENTORY_SERVICE_URL", "value": "https://<inventory-service URL>" },
+        { "name": "PAYMENT_SERVICE_URL", "value": "https://<payment-service URL>" },
+        { "name": "NOTIFICATION_SERVICE_URL", "value": "https://<notification-service URL>" }
+      ],
+      "secrets": [
+        { "name": "DB_USERNAME", "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT>:secret:luxeretail/order-db-XXXXXX:username::" },
+        { "name": "DB_PASSWORD", "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT>:secret:luxeretail/order-db-XXXXXX:password::" }
+      ],
+      "healthCheck": {
+        "command": ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health/liveness || exit 1"],
+        "interval": 15,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 90
+      },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/luxeretail",
+          "awslogs-region": "<REGION>",
+          "awslogs-stream-prefix": "order-service",
+          "awslogs-create-group": "true"
+        }
+      }
+    }
+  ],
+  "tags": [
+    { "key": "Project", "value": "LuxeRetail" },
+    { "key": "Service", "value": "order-service" }
+  ]
+}
