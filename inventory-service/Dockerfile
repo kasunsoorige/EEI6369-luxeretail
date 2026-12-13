@@ -1,10 +1,3 @@
-# =====================================================================
-#  Dockerfile for the Inventory Service
-#  A Dockerfile is a recipe for building a "container image": a sealed
-#  box holding the app plus everything it needs to run (Java included).
-#  It has two stages, like cooking then serving:
-# =====================================================================
-
 # ---- Stage 1 ("build"): a big image that has Maven + the full JDK ----
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
