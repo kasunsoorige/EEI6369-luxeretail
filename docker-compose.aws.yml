@@ -1,0 +1,145 @@
+services:
+  product-service:
+    image: 932882424273.dkr.ecr.ap-southeast-2.amazonaws.com/luxeretail/product-service:aws
+    restart: unless-stopped
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: "5432"
+      DB_NAME: product_db
+      DB_USERNAME: product_user
+      DB_PASSWORD: ${PRODUCT_DB_PASSWORD}
+      DB_SSL_MODE: require
+      DB_POOL_SIZE: "3"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:+ExitOnOutOfMemoryError"
+    mem_limit: 300m
+    networks:
+      - app-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health/readiness || exit 1"]
+      interval: 20s
+      timeout: 5s
+      start_period: 90s
+      retries: 5
+
+  inventory-service:
+    image: 932882424273.dkr.ecr.ap-southeast-2.amazonaws.com/luxeretail/inventory-service:aws
+    restart: unless-stopped
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: "5432"
+      DB_NAME: inventory_db
+      DB_USERNAME: inventory_user
+      DB_PASSWORD: ${INVENTORY_DB_PASSWORD}
+      DB_SSL_MODE: require
+      DB_POOL_SIZE: "3"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:+ExitOnOutOfMemoryError"
+    mem_limit: 300m
+    networks:
+      - app-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health/readiness || exit 1"]
+      interval: 20s
+      timeout: 5s
+      start_period: 90s
+      retries: 5
+
+  payment-service:
+    image: 932882424273.dkr.ecr.ap-southeast-2.amazonaws.com/luxeretail/payment-service:aws
+    restart: unless-stopped
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: "5432"
+      DB_NAME: payment_db
+      DB_USERNAME: payment_user
+      DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
+      DB_SSL_MODE: require
+      DB_POOL_SIZE: "3"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:+ExitOnOutOfMemoryError"
+    mem_limit: 300m
+    networks:
+      - app-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health/readiness || exit 1"]
+      interval: 20s
+      timeout: 5s
+      start_period: 90s
+      retries: 5
+
+  notification-service:
+    image: 932882424273.dkr.ecr.ap-southeast-2.amazonaws.com/luxeretail/notification-service:aws
+    restart: unless-stopped
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: "5432"
+      DB_NAME: notification_db
+      DB_USERNAME: notification_user
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
+      DB_SSL_MODE: require
+      DB_POOL_SIZE: "3"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:+ExitOnOutOfMemoryError"
+    mem_limit: 300m
+    networks:
+      - app-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health/readiness || exit 1"]
+      interval: 20s
+      timeout: 5s
+      start_period: 90s
+      retries: 5
+
+  order-service:
+    image: 932882424273.dkr.ecr.ap-southeast-2.amazonaws.com/luxeretail/order-service:aws
+    restart: unless-stopped
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: "5432"
+      DB_NAME: order_db
+      DB_USERNAME: order_user
+      DB_PASSWORD: ${ORDER_DB_PASSWORD}
+      DB_SSL_MODE: require
+      DB_POOL_SIZE: "3"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:+ExitOnOutOfMemoryError"
+      PRODUCT_SERVICE_URL: http://product-service:8081
+      INVENTORY_SERVICE_URL: http://inventory-service:8082
+      PAYMENT_SERVICE_URL: http://payment-service:8084
+      NOTIFICATION_SERVICE_URL: http://notification-service:8085
+    mem_limit: 300m
+    networks:
+      - app-net
+    depends_on:
+      product-service:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health/readiness || exit 1"]
+      interval: 20s
+      timeout: 5s
+      start_period: 90s
+      retries: 5
+
+  frontend:
+    image: 932882424273.dkr.ecr.ap-southeast-2.amazonaws.com/luxeretail/frontend:aws
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      PRODUCT_SERVICE_URL: http://product-service:8081
+      INVENTORY_SERVICE_URL: http://inventory-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+      PAYMENT_SERVICE_URL: http://payment-service:8084
+      NOTIFICATION_SERVICE_URL: http://notification-service:8085
+    mem_limit: 64m
+    networks:
+      - app-net
+    depends_on:
+      order-service:
+        condition: service_healthy
+
+networks:
+  app-net:
+    driver: bridge
