@@ -1,0 +1,6 @@
+com\luxeretail\inventory\StockRepository.class
+com\luxeretail\inventory\InventoryService.class
+com\luxeretail\inventory\InventoryController.class
+com\luxeretail\inventory\StockRequest.class
+com\luxeretail\inventory\Stock.class
+com\luxeretail\inventory\InventoryServiceApplication.class
