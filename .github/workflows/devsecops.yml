@@ -1,4 +1,4 @@
-name: Student Service DevSecOps Pipeline
+name: LuxeRetail DevSecOps Pipeline
 
 on:
   push:
@@ -11,9 +11,90 @@ on:
 permissions:
   contents: read
 
+# Set SONAR_HOST_URL as a repository variable and SONAR_TOKEN as a repository secret.
+# The remaining values have sample defaults and can be overridden with repository variables.
+env:
+  JAVA_VERSION: ${{ vars.JAVA_VERSION || '21' }}
+  SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarqube.example.com' }}
+  TRIVY_SEVERITY: ${{ vars.TRIVY_SEVERITY || 'CRITICAL,HIGH' }}
+  TRIVY_EXIT_CODE: ${{ vars.TRIVY_EXIT_CODE || '1' }}
+
 jobs:
-  build:
-    if: false
+  build-and-sonar:
+    name: Build, Test and SonarQube Analysis (${{ matrix.service }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: product-service
+            sonar_project_key: luxeretail-product-service
+          - service: inventory-service
+            sonar_project_key: luxeretail-inventory-service
+          - service: order-service
+            sonar_project_key: luxeretail-order-service
+          - service: payment-service
+            sonar_project_key: luxeretail-payment-service
+          - service: notification-service
+            sonar_project_key: luxeretail-notification-service
+
     steps:
-      # ...
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java and Maven cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+          cache-dependency-path: ${{ matrix.service }}/pom.xml
+
+      - name: Build, test and analyze with SonarQube
+        working-directory: ${{ matrix.service }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          ./mvnw -B clean verify org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar \
+            -Dsonar.projectKey="${{ matrix.sonar_project_key }}" \
+            -Dsonar.host.url="$SONAR_HOST_URL" \
+            -Dsonar.qualitygate.wait=true
+
+  docker-and-trivy:
+    name: Build and scan image (${{ matrix.image_name }})
+    runs-on: ubuntu-24.04
+    needs: build-and-sonar
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - context: product-service
+            image_name: product-service
+          - context: inventory-service
+            image_name: inventory-service
+          - context: order-service
+            image_name: order-service
+          - context: payment-service
+            image_name: payment-service
+          - context: notification-service
+            image_name: notification-service
+          - context: frontend
+            image_name: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t "luxeretail-${{ matrix.image_name }}:${{ github.sha }}" "./${{ matrix.context }}"
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          image-ref: luxeretail-${{ matrix.image_name }}:${{ github.sha }}
+          format: table
+          exit-code: ${{ env.TRIVY_EXIT_CODE }}
+          vuln-type: os,library
+          severity: ${{ env.TRIVY_SEVERITY }}
