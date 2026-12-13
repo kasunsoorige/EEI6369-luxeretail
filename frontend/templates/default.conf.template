@@ -1,0 +1,32 @@
+# =====================================================================
+#  nginx = the "front door" of LuxeRetail (an API GATEWAY)
+#
+#  The shopper's browser only ever talks to ONE address (this nginx).
+#  nginx then:
+#    - serves the web page (index.html)           -> like a CDN for static files
+#    - forwards /api/products/...  to the Product Service
+#    - forwards /api/orders/...    to the Order Service ... and so on
+#
+#  The ${...} values are filled in from environment variables when the
+#  container starts (docker-compose.yml or the cloud sets them), so the same
+#  image works on your laptop and in Azure/AWS.
+# =====================================================================
+server {
+    listen 80;
+
+    # Needed when a service address starts with https:// (common in the cloud)
+    proxy_ssl_server_name on;
+
+    # The web page
+    location / {
+        root  /usr/share/nginx/html;
+        index index.html;
+    }
+
+    # Route each API to the right microservice
+    location /api/products      { proxy_pass ${PRODUCT_SERVICE_URL}; }
+    location /api/inventory     { proxy_pass ${INVENTORY_SERVICE_URL}; }
+    location /api/orders        { proxy_pass ${ORDER_SERVICE_URL}; }
+    location /api/payments      { proxy_pass ${PAYMENT_SERVICE_URL}; }
+    location /api/notifications { proxy_pass ${NOTIFICATION_SERVICE_URL}; }
+}
