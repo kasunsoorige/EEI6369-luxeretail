@@ -7,6 +7,7 @@ USER 101
 
 # The shop web page
 COPY index.html /usr/share/nginx/html/index.html
+COPY api-lab.html /usr/share/nginx/html/api-lab.html
 
 # API gateway routing rules
 COPY templates/default.conf.template /etc/nginx/templates/default.conf.template
