@@ -101,7 +101,15 @@ jobs:
             --format '{{.Config.User}}')
           echo "Container user: $USER_ID"
           test "$USER_ID" = "101"
-
+      - name: Scan Docker image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: "${{ env.ECR_REGISTRY }}/luxeretail/${{ matrix.service }}:aws"
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'HIGH,CRITICAL'
       - name: Push images to Amazon ECR
         shell: bash
         run: |
