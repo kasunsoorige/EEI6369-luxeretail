@@ -21,6 +21,8 @@ RUN mvn -q -B package -DskipTests
 
 # ---- Stage 2 ("run"): a small image with only the Java runtime ----
 FROM eclipse-temurin:21-jre-alpine-3.24
+
+RUN apk upgrade --no-cache
 WORKDIR /app
 
 # Security: don't run as the all-powerful "root" user inside the container

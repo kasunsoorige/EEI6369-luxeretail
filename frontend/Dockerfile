@@ -2,6 +2,8 @@
 # Nginx running as an unprivileged user
 FROM nginxinc/nginx-unprivileged:1-alpine3.24
 
+RUN apk upgrade --no-cache
+
 # Explicitly run as non-root (UID 101)
 USER 101
 
