@@ -2,9 +2,11 @@
 # Nginx running as an unprivileged user
 FROM nginxinc/nginx-unprivileged:1-alpine3.24
 
+# Temporarily use root to update Alpine packages
+USER root
 RUN apk upgrade --no-cache
 
-# Explicitly run as non-root (UID 101)
+# Run Nginx as non-root (UID 101)
 USER 101
 
 # The shop web page
