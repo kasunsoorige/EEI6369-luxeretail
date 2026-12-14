@@ -24,9 +24,28 @@ env:
   ECR_REGISTRY: 932882424273.dkr.ecr.ap-southeast-2.amazonaws.com
 
 jobs:
+  trivy-filesystem:
+    name: Trivy Filesystem Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
   build-and-push:
     name: Build ${{ matrix.service }}
     runs-on: ubuntu-latest
+    needs: trivy-filesystem
 
     strategy:
       fail-fast: false
