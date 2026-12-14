@@ -20,7 +20,7 @@ COPY src ./src
 RUN mvn -q -B package -DskipTests
 
 # ---- Stage 2 ("run"): a small image with only the Java runtime ----
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:21-jre-alpine-3.24
 WORKDIR /app
 
 # Security: don't run as the all-powerful "root" user inside the container
