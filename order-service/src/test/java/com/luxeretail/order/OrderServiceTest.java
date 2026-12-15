@@ -19,90 +19,186 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Tests the checkout logic WITHOUT starting the other services.
- *
- * mock(...) creates a fake ("mock") client. We tell each fake what to answer,
- * then check that OrderService did the right thing - for example, that it
- * gave the stock back when the payment failed.
- *
- * The database is faked too: the mock OrderRepository hands out ids 1, 2, 3...
- * like PostgreSQL would, and returns whatever is saved.
- */
 class OrderServiceTest {
 
     private final ProductClient products = mock(ProductClient.class);
     private final InventoryClient inventory = mock(InventoryClient.class);
     private final PaymentClient payments = mock(PaymentClient.class);
     private final NotificationClient notifications = mock(NotificationClient.class);
-
     private final OrderRepository orders = mock(OrderRepository.class);
 
-    private final OrderService orderService = new OrderService(orders, products, inventory, payments, notifications);
+    private final OrderService orderService = new OrderService(
+            orders,
+            products,
+            inventory,
+            payments,
+            notifications
+    );
 
     @BeforeEach
     void fakeDatabase() {
         AtomicLong nextId = new AtomicLong(1);
+
         when(orders.save(any(Order.class))).thenAnswer(call -> {
-            Order o = call.getArgument(0);
-            return o.id() != null ? o : new Order(nextId.getAndIncrement(), o.customerId(), o.productId(),
-                    o.productName(), o.quantity(), o.totalAmount(), o.status(), o.message(), o.createdAt());
+            Order order = call.getArgument(0);
+
+            return order.id() != null
+                    ? order
+                    : new Order(
+                            nextId.getAndIncrement(),
+                            order.customerId(),
+                            order.productId(),
+                            order.productName(),
+                            order.quantity(),
+                            order.totalAmount(),
+                            order.status(),
+                            order.message(),
+                            order.createdAt(),
+                            order.updatedAt()
+                    );
         });
     }
 
     private static final ProductClient.ProductInfo PHONE =
-            new ProductClient.ProductInfo(1L, "Galaxy Phone", "Smartphone", new BigDecimal("250000.00"));
+            new ProductClient.ProductInfo(
+                    1L,
+                    "Galaxy Phone",
+                    "Smartphone",
+                    new BigDecimal("250000.00")
+            );
 
     private static PaymentClient.PaymentResult paymentWithStatus(String status) {
-        return new PaymentClient.PaymentResult(1L, 1L, "kasun", BigDecimal.ONE, status, "msg", Instant.now());
+        return new PaymentClient.PaymentResult(
+                1L,
+                1L,
+                "kasun",
+                BigDecimal.ONE,
+                status,
+                "Payment " + status,
+                Instant.now()
+        );
     }
 
     @Test
     void happyPath_orderIsConfirmedAndCustomerIsNotified() {
         when(products.getProduct(1L)).thenReturn(PHONE);
-        when(payments.pay(anyLong(), anyString(), any())).thenReturn(paymentWithStatus("SUCCESS"));
+        when(payments.pay(anyLong(), anyString(), any()))
+                .thenReturn(paymentWithStatus("SUCCESS"));
 
-        Order order = orderService.placeOrder(new OrderRequest("kasun", 1L, 2));
+        Order order = orderService.placeOrder(
+                new OrderRequest("kasun", 1L, 2)
+        );
 
         assertThat(order.status()).isEqualTo("CONFIRMED");
-        assertThat(order.totalAmount()).isEqualByComparingTo("500000.00");   // 2 x 250,000
+        assertThat(order.totalAmount()).isEqualByComparingTo("500000.00");
         assertThat(order.id()).isEqualTo(1L);
-        verify(payments).pay(eq(1L), eq("kasun"), any());                   // the database id is the payment key
-        verify(notifications).send(eq("kasun"), eq(1L), anyString());
+
+        verify(inventory).reserve(1L, 1L, 2);
+        verify(payments).pay(eq(1L), eq("kasun"), any());
+        verify(inventory).confirm(1L);
+
+        verify(notifications).send(
+                eq("kasun"),
+                eq(1L),
+                eq("ORDER_CONFIRMED"),
+                anyString()
+        );
     }
 
     @Test
     void outOfStock_customerIsNeverCharged() {
         when(products.getProduct(1L)).thenReturn(PHONE);
-        doThrow(new InventoryClient.OutOfStockException("Sorry, not enough stock left"))
-                .when(inventory).reserve(1L, 2);
 
-        Order order = orderService.placeOrder(new OrderRequest("kasun", 1L, 2));
+        doThrow(new InventoryClient.OutOfStockException(
+                "Sorry, not enough stock left"
+        )).when(inventory).reserve(1L, 1L, 2);
+
+        Order order = orderService.placeOrder(
+                new OrderRequest("kasun", 1L, 2)
+        );
 
         assertThat(order.status()).isEqualTo("OUT_OF_STOCK");
+
         verify(payments, never()).pay(anyLong(), anyString(), any());
+
+        verify(notifications).send(
+                eq("kasun"),
+                eq(1L),
+                eq("ORDER_FAILED"),
+                anyString()
+        );
     }
 
     @Test
     void paymentDeclined_stockIsGivenBack() {
         when(products.getProduct(1L)).thenReturn(PHONE);
-        when(payments.pay(anyLong(), anyString(), any())).thenReturn(paymentWithStatus("FAILED"));
+        when(payments.pay(anyLong(), anyString(), any()))
+                .thenReturn(paymentWithStatus("FAILED"));
 
-        Order order = orderService.placeOrder(new OrderRequest("kasun", 1L, 5));
+        Order order = orderService.placeOrder(
+                new OrderRequest("kasun", 1L, 5)
+        );
 
         assertThat(order.status()).isEqualTo("PAYMENT_FAILED");
-        verify(inventory).release(1L, 5);                       // the saga "undo" step
-        verify(notifications, never()).send(anyString(), anyLong(), anyString());
+
+        verify(inventory).reserve(1L, 1L, 5);
+        verify(inventory).release(1L);
+        verify(inventory, never()).confirm(1L);
+
+        verify(notifications).send(
+                eq("kasun"),
+                eq(1L),
+                eq("ORDER_FAILED"),
+                anyString()
+        );
     }
 
     @Test
-    void paymentServiceDown_stockIsGivenBack() {
+    void paymentServiceUnavailable_orderRequiresReviewAndStockIsRetained() {
         when(products.getProduct(1L)).thenReturn(PHONE);
-        when(payments.pay(anyLong(), anyString(), any())).thenThrow(new ResourceAccessException("connection refused"));
 
-        Order order = orderService.placeOrder(new OrderRequest("kasun", 1L, 1));
+        when(payments.pay(anyLong(), anyString(), any()))
+                .thenThrow(new ResourceAccessException("connection refused"));
 
-        assertThat(order.status()).isEqualTo("FAILED");
-        verify(inventory).release(1L, 1);
+        Order order = orderService.placeOrder(
+                new OrderRequest("kasun", 1L, 1)
+        );
+
+        assertThat(order.status()).isEqualTo("PAYMENT_REQUIRES_REVIEW");
+
+        verify(inventory).reserve(1L, 1L, 1);
+        verify(inventory, never()).release(1L);
+        verify(inventory, never()).confirm(1L);
+
+        verify(notifications).send(
+                eq("kasun"),
+                eq(1L),
+                eq("ORDER_REQUIRES_REVIEW"),
+                anyString()
+        );
+    }
+
+    @Test
+    void inventoryReservationOutcomeUncertain_orderRequiresReview() {
+        when(products.getProduct(1L)).thenReturn(PHONE);
+
+        doThrow(new ResourceAccessException("connection refused"))
+                .when(inventory).reserve(1L, 1L, 1);
+
+        Order order = orderService.placeOrder(
+                new OrderRequest("kasun", 1L, 1)
+        );
+
+        assertThat(order.status()).isEqualTo("INVENTORY_REQUIRES_REVIEW");
+
+        verify(payments, never()).pay(anyLong(), anyString(), any());
+        verify(inventory, never()).release(1L);
+
+        verify(notifications).send(
+                eq("kasun"),
+                eq(1L),
+                eq("ORDER_REQUIRES_REVIEW"),
+                anyString()
+        );
     }
 }

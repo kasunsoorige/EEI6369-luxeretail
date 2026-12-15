@@ -1,0 +1,30 @@
+$kind: http-request
+description: Creates a real order. Uses productId and quantity collection variables. A successful response saves orderId.
+url: "{{orderBaseUrl}}/api/orders"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "customerId": "{{customerId}}",
+      "productId": "{{productId}}",
+      "quantity": "{{quantity}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Order was created (HTTP 201)", function () { pm.response.to.have.status(201); });
+      const body = pm.response.json();
+      pm.test("Order has an ID", function () { pm.expect(body.id).to.exist; });
+      pm.test("Order is confirmed", function () { pm.expect(body.status).to.eql("CONFIRMED"); });
+      pm.test("Order total is correct for selected seeded product", function () {
+          pm.expect(Number(body.totalAmount)).to.eql(15000);
+      });
+      pm.collectionVariables.set("orderId", String(body.id));
+      pm.test("Order ID saved to collection variable", function () {
+          pm.expect(pm.collectionVariables.get("orderId")).to.eql(String(body.id));
+      });
+    language: text/javascript
+order: 1000

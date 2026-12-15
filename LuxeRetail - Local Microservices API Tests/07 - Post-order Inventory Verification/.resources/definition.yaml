@@ -1,0 +1,3 @@
+$kind: collection
+description: Run after placing an order. For product 2 and quantity 1, available stock should have decreased by one.
+order: 7000

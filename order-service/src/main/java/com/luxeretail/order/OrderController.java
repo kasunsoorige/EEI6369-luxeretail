@@ -1,24 +1,12 @@
+
 package com.luxeretail.order;
 
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/**
- *   POST /api/orders       -> place an order (the "Buy" button on the web page)
- *   GET  /api/orders       -> all orders
- *   GET  /api/orders/{id}  -> one order
- *
- * The reply always contains "status" (CONFIRMED, OUT_OF_STOCK, PAYMENT_FAILED or FAILED)
- * and a "message" the web page shows to the shopper.
- */
 @RestController
 @RequestMapping("/api/orders")
 public class OrderController {
@@ -31,7 +19,9 @@ public class OrderController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Order placeOrder(@RequestBody OrderRequest request) {
+    public Order placeOrder(
+            @Valid @RequestBody OrderRequest request) {
+
         return orderService.placeOrder(request);
     }
 

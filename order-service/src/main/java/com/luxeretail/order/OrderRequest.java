@@ -1,11 +1,22 @@
+
 package com.luxeretail.order;
 
-/**
- * What the shopper's browser sends when they click "Buy":
- * { "customerId": "kasun", "productId": 1, "quantity": 2 }
- *
- * Notice there is NO price here. The Order Service asks the Product Service
- * for the price itself, so a shopper can't send a fake low price.
- */
-public record OrderRequest(String customerId, Long productId, int quantity) {
-}
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+public record OrderRequest(
+        @NotBlank
+        @Size(max = 100)
+        String customerId,
+
+        @NotNull
+        @Min(1)
+        Long productId,
+
+        @Min(1)
+        @Max(10)
+        int quantity
+) {}

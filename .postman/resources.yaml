@@ -1,0 +1,7 @@
+# Use this workspace to collaborate
+workspace:
+  id: 8c53e576-7341-4d12-86cd-3a86118afefb
+
+localResources:
+  collections:
+    - ../LuxeRetail - Local Microservices API Tests

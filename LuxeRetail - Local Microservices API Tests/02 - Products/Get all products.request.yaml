@@ -1,0 +1,19 @@
+$kind: http-request
+description: Gets all products and automatically sets productId to the Wireless Headphones ID when found.
+url: "{{productBaseUrl}}/api/products"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+      const data = pm.response.json();
+      pm.test("Products response is an array", function () { pm.expect(data).to.be.an("array"); });
+      const product = data.find(p => p.name === "Wireless Headphones");
+      if (product) {
+          pm.collectionVariables.set("productId", String(product.id));
+          pm.test("Wireless Headphones exists and is active", function () {
+              pm.expect(product.active).to.eql(true);
+          });
+      }
+    language: text/javascript
+order: 1000

@@ -1,0 +1,15 @@
+$kind: http-request
+description: Run Place order first so orderId is populated.
+url: "{{orderBaseUrl}}/api/orders/{{orderId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+      const body = pm.response.json();
+      pm.test("Returned order ID matches saved orderId", function () {
+          pm.expect(String(body.id)).to.eql(String(pm.collectionVariables.get("orderId")));
+      });
+      pm.test("Order is confirmed", function () { pm.expect(body.status).to.eql("CONFIRMED"); });
+    language: text/javascript
+order: 3000

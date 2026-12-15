@@ -1,0 +1,3 @@
+$kind: collection
+description: Read stock before and after placing an order.
+order: 3000

@@ -1,3 +1,4 @@
+
 package com.luxeretail.payment;
 
 import org.slf4j.Logger;
@@ -11,29 +12,15 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
-/**
- * Pretends to be a card payment system (no real money is involved).
- *
- * RULE OF OUR PRETEND BANK:
- *   amount up to 1,000,000  -> SUCCESS
- *   amount above 1,000,000  -> FAILED  ("card limit exceeded")
- * So buying 5 phones (5 x 250,000 = 1,250,000) fails, which lets you see
- * the Order Service give the stock back.
- *
- * NEVER CHARGE TWICE ("idempotency"):
- * If the Order Service asks to pay for order 7 twice (for example because the
- * network was slow and it retried), we return the first payment instead of
- * charging again. One order = one payment.
- * The "payments" table has a UNIQUE constraint on order_id, so the DATABASE
- * guarantees this - even when two copies of this service get the same order
- * at the same moment.
- */
 @Service
 public class PaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
-    private static final BigDecimal CARD_LIMIT = new BigDecimal("1000000.00");
+
+    private static final BigDecimal CARD_LIMIT =
+            new BigDecimal("1000000.00");
 
     private final PaymentRepository payments;
 
@@ -42,34 +29,112 @@ public class PaymentService {
     }
 
     public Payment pay(PaymentRequest request) {
-        if (request.orderId() == null || request.amount() == null || request.amount().signum() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "orderId and a positive amount are required");
+
+        validateRequest(request);
+
+        Payment existing = payments.findByOrderId(request.orderId())
+                .orElse(null);
+
+        if (existing != null) {
+            return verifyExistingPayment(existing, request);
         }
-        // Already paid for this order? Return the old receipt instead of charging again.
-        return payments.findByOrderId(request.orderId())
-                .orElseGet(() -> charge(request));
+
+        return charge(request);
     }
 
     private Payment charge(PaymentRequest request) {
+
         boolean approved = request.amount().compareTo(CARD_LIMIT) <= 0;
+
         Payment payment = new Payment(
-                null,                       // the database picks the id
+                null,
                 request.orderId(),
                 request.customerId(),
                 request.amount(),
                 approved ? "SUCCESS" : "FAILED",
                 approved ? "Approved" : "Declined: card limit exceeded",
-                Instant.now());
+                Instant.now()
+        );
+
         try {
             payment = payments.save(payment);
         } catch (DuplicateKeyException sameOrderAtTheSameMoment) {
-            // Another request for this order won the race - return its payment
-            return payments.findByOrderId(request.orderId()).orElseThrow();
+
+            Payment existing = payments.findByOrderId(request.orderId())
+                    .orElseThrow(() -> sameOrderAtTheSameMoment);
+
+            return verifyExistingPayment(existing, request);
         }
 
-        log.info("Payment {} for order {}: {} (amount {})",
-                payment.id(), payment.orderId(), payment.status(), payment.amount());
+        log.info(
+                "Payment {} for order {}: {} (amount {})",
+                payment.id(),
+                payment.orderId(),
+                payment.status(),
+                payment.amount()
+        );
+
         return payment;
+    }
+
+    private Payment verifyExistingPayment(
+            Payment existing,
+            PaymentRequest request) {
+
+boolean sameRequest =
+        Objects.equals(existing.customerId(), request.customerId())
+        && existing.amount().compareTo(request.amount()) == 0;
+
+        if (!sameRequest) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This order already has a payment with different details"
+            );
+        }
+
+        return existing;
+    }
+
+    private void validateRequest(PaymentRequest request) {
+
+        if (request == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Payment request is required"
+            );
+        }
+
+        if (request.orderId() == null || request.orderId() <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A valid order ID is required"
+            );
+        }
+
+        if (request.customerId() == null
+                || request.customerId().isBlank()
+                || request.customerId().length() > 100) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A valid customer ID is required"
+            );
+        }
+
+        BigDecimal amount = request.amount();
+
+        if (amount == null || amount.signum() <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A positive payment amount is required"
+            );
+        }
+
+        if (amount.scale() > 2 || amount.precision() - amount.scale() > 12) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Payment amount must fit the supported monetary format"
+            );
+        }
     }
 
     public List<Payment> findAll() {

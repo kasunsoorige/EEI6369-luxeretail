@@ -1,178 +1,376 @@
 <!DOCTYPE html>
-<!--
-  LuxeRetail shop page.
-  Plain HTML + JavaScript, no frameworks, so it's easy to read.
-
-  Every fetch('/api/...') call goes to nginx (the gateway), which forwards it
-  to the right microservice. The page never needs to know where they live.
--->
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LuxeRetail Flash Sale</title>
-  <style>
-    body { font-family: system-ui, Segoe UI, sans-serif; margin: 0; background: #f6f6f4; color: #222; }
-    header { background: #1d1d1b; color: #fff; padding: 16px 24px; }
-    header h1 { margin: 0; font-size: 22px; }
-    header p { margin: 4px 0 0; color: #bbb; font-size: 14px; }
-    header .api-lab-link { display: inline-block; margin-top: 10px; padding: 7px 12px; border-radius: 6px; background: #0f6e56; color: #fff; font-size: 14px; text-decoration: none; }
-    header .api-lab-link:hover { background: #0b5946; }
-    main { max-width: 1100px; margin: 0 auto; padding: 20px; }
-    h2 { font-size: 17px; margin: 28px 0 10px; }
-    .products { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-    .card { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; }
-    .card h3 { margin: 0 0 4px; font-size: 16px; }
-    .muted { color: #777; font-size: 13px; }
-    .price { font-size: 18px; margin: 8px 0; }
-    .stock { font-size: 13px; margin-bottom: 10px; }
-    .controls { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-    input { padding: 6px 8px; border: 1px solid #bbb; border-radius: 6px; }
-    button { padding: 7px 12px; border: 0; border-radius: 6px; background: #0f6e56; color: #fff; cursor: pointer; }
-    button.secondary { background: #993c1d; }
-    #result { margin-top: 14px; padding: 10px 14px; border-radius: 8px; display: none; }
-    .ok { background: #e1f5ee; color: #085041; }
-    .bad { background: #fcebeb; color: #791f1f; }
-    table { width: 100%; border-collapse: collapse; background: #fff; font-size: 13px; }
-    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
-    th { background: #fafafa; }
-    .tag { padding: 2px 6px; border-radius: 4px; font-size: 12px; }
-    .CONFIRMED, .SUCCESS { background: #e1f5ee; color: #085041; }
-    .OUT_OF_STOCK, .PAYMENT_FAILED, .FAILED { background: #fcebeb; color: #791f1f; }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LuxeRetail - Online Store</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            background: #f5f5f5;
+            color: #222;
+        }
+
+        header {
+            background: #222;
+            color: white;
+            padding: 20px 40px;
+        }
+
+        header h1 {
+            margin: 0;
+        }
+
+        main {
+            max-width: 1000px;
+            margin: 30px auto;
+            padding: 0 20px;
+        }
+
+        h2 {
+            margin-bottom: 15px;
+        }
+
+        .products {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 15px;
+        }
+
+        .product {
+            background: white;
+            padding: 18px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+        }
+
+        .product button {
+            width: 100%;
+        }
+
+        .selected {
+            border: 2px solid #16845b;
+        }
+
+        .details {
+            background: white;
+            padding: 25px;
+            margin-top: 30px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+        }
+
+        input {
+            padding: 10px;
+            width: 100%;
+            box-sizing: border-box;
+            margin: 8px 0 18px;
+        }
+
+        button {
+            background: #16845b;
+            color: white;
+            border: none;
+            padding: 11px 18px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #106b49;
+        }
+
+        button:disabled {
+            background: #999;
+            cursor: not-allowed;
+        }
+
+        .price {
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        #result {
+            display: none;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 5px;
+        }
+
+        .success {
+            display: block !important;
+            background: #dff5e8;
+            color: #145c35;
+        }
+
+        .error {
+            display: block !important;
+            background: #ffe4e4;
+            color: #8a2020;
+        }
+
+        .muted {
+            color: #666;
+        }
+    </style>
 </head>
+
 <body>
+
 <header>
-  <h1>LuxeRetail Global Flash Sale</h1>
-  <p>5 microservices working together: Product, Inventory, Order, Payment, Notification</p>
-  <a class="api-lab-link" href="/api-lab.html">Open API Lab</a>
+    <h1>LuxeRetail</h1>
+    <p>Online Shopping Store</p>
 </header>
 
 <main>
-  <div class="controls">
-    <label>Your name: <input id="customer" value="Type your name"></label>
-    <label>Quantity: <input id="quantity" type="number" min="1" max="10" value="1" style="width:60px"></label>
-    <span class="muted">Payments over Rs. 1,000,000 are declined (try 5 phones).</span>
-  </div>
-  <div id="result"></div>
 
-  <h2>Products (from Product Service + stock from Inventory Service)</h2>
-  <div class="products" id="products"></div>
+    <h2>Available Products</h2>
+    <div id="products" class="products">
+        Loading products...
+    </div>
 
-  <h2>Orders (Order Service)</h2>
-  <table><thead><tr><th>#</th><th>Customer</th><th>Item</th><th>Qty</th><th>Total</th><th>Status</th><th>Message</th></tr></thead>
-    <tbody id="orders"></tbody></table>
+    <section class="details">
+        <h2>Product Details</h2>
 
-  <h2>Payments (Payment Service)</h2>
-  <table><thead><tr><th>#</th><th>Order</th><th>Customer</th><th>Amount</th><th>Status</th><th>Message</th></tr></thead>
-    <tbody id="payments"></tbody></table>
+        <div id="productDetails">
+            <p class="muted">Select a product to view its details.</p>
+        </div>
 
-  <h2>Notifications sent (Notification Service)</h2>
-  <table><thead><tr><th>#</th><th>To</th><th>Message</th></tr></thead>
-    <tbody id="notifications"></tbody></table>
+        <div id="purchaseSection" style="display:none;">
+
+            <label for="customerId">Customer ID</label>
+            <input
+                type="text"
+                id="customerId"
+                placeholder="Enter your customer ID"
+                value="customer-web-001"
+            >
+
+            <label for="quantity">Required Quantity</label>
+            <input
+                type="number"
+                id="quantity"
+                min="1"
+                value="1"
+            >
+
+            <p>
+                <strong>Total Amount:</strong>
+                <span id="total">Rs. 0.00</span>
+            </p>
+
+            <button id="buyButton" onclick="placeOrder()">
+                Place Order &amp; Pay
+            </button>
+        </div>
+
+        <div id="result"></div>
+    </section>
+
 </main>
 
 <script>
-  // Format a number as Sri Lankan rupees
-  const rs = n => 'Rs. ' + Number(n).toLocaleString('en-LK', { minimumFractionDigits: 2 });
+    const rs = amount =>
+        'Rs. ' + Number(amount).toLocaleString('en-LK', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
 
-  // GET some JSON from a service (through the gateway)
-  async function getJson(url) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(url + ' -> ' + response.status);
-    return response.json();
-  }
+    let products = [];
+    let inventory = [];
+    let selectedProduct = null;
 
-  // Show products, joining data from TWO services: names/prices + stock
-  async function loadProducts() {
-    const [products, stock] = await Promise.all([getJson('/api/products'), getJson('/api/inventory')]);
-    const html = products.map(p => {
-      const s = stock.find(x => x.productId === p.id) || { available: 0, reserved: 0 };
-      return `<div class="card">
-          <h3>${p.name}</h3>
-          <div class="muted">${p.description}</div>
-          <div class="price">${rs(p.price)}</div>
-          <div class="stock">In stock: <b>${s.available}</b> &middot; reserved: ${s.reserved}</div>
-          <button onclick="buy(${p.id})">Buy</button>
-          <button class="secondary" onclick="flashSale(${p.id})">Flash sale: 20 buyers at once</button>
-        </div>`;
-    }).join('');
-    document.getElementById('products').innerHTML = html;
-  }
+    async function getJson(url) {
+        const response = await fetch(url);
 
-  // Place ONE order -> POST /api/orders (the Order Service does the rest)
-  async function placeOrder(productId, customerId, quantity) {
-    const response = await fetch('/api/orders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ customerId, productId, quantity })
-    });
-    try {
-      return await response.json();
-    } catch (e) {
-      return { detail: 'Order Service unavailable (HTTP ' + response.status + ')' };
+        if (!response.ok) {
+            throw new Error('Request failed: ' + response.status);
+        }
+
+        return response.json();
     }
-  }
 
-  async function buy(productId) {
-    const customer = document.getElementById('customer').value;
-    const quantity = Number(document.getElementById('quantity').value);
-    const order = await placeOrder(productId, customer, quantity);
-    showResult(order.status === 'CONFIRMED',
-      order.status ? `Order #${order.id}: ${order.status} - ${order.message}` : (order.detail || order.message));
-    refresh();
-  }
+    async function loadProducts() {
+        try {
+            const results = await Promise.all([
+                getJson('/api/products'),
+                getJson('/api/inventory')
+            ]);
 
-  // 20 shoppers click "Buy" at the same moment. Watch that stock never goes below 0.
-  async function flashSale(productId) {
-    const shoppers = Array.from({ length: 20 }, (_, i) => placeOrder(productId, 'shopper' + (i + 1), 1));
-    const results = await Promise.all(shoppers);
-    const won = results.filter(o => o.status === 'CONFIRMED').length;
-    showResult(true, `Flash sale: 20 shoppers tried at once. ${won} got one, ${20 - won} were told it's sold out. No overselling!`);
-    refresh();
-  }
+            products = results[0];
+            inventory = results[1];
 
-  function showResult(good, text) {
-    const box = document.getElementById('result');
-    box.className = good ? 'ok' : 'bad';
-    box.textContent = text;
-    box.style.display = 'block';
-  }
-
-  // Fill one table. Each table comes from a different service, and each is loaded
-  // separately: if one service is down, only its own table shows "unavailable".
-  async function loadTable(url, tableId, columns, toRow) {
-    const body = document.getElementById(tableId);
-    try {
-      const rows = await getJson(url);
-      body.innerHTML = rows.sort((a, b) => b.id - a.id).map(toRow).join('');
-    } catch (e) {
-      body.innerHTML = `<tr><td colspan="${columns}" class="muted">Service unavailable (${url})</td></tr>`;
+            displayProducts();
+        } catch (error) {
+            document.getElementById('products').textContent =
+                'Unable to load products. Please try again.';
+        }
     }
-  }
 
-  function loadTables() {
-    const tag = s => `<span class="tag ${s}">${s}</span>`;
+    function getStock(productId) {
+        return inventory.find(item => item.productId === productId)
+            || { available: 0 };
+    }
 
-    loadTable('/api/orders', 'orders', 7, o =>
-      `<tr><td>${o.id}</td><td>${o.customerId}</td><td>${o.productName}</td><td>${o.quantity}</td>
-       <td>${rs(o.totalAmount)}</td><td>${tag(o.status)}</td><td>${o.message}</td></tr>`);
+    function displayProducts() {
+        const container = document.getElementById('products');
 
-    loadTable('/api/payments', 'payments', 6, p =>
-      `<tr><td>${p.id}</td><td>${p.orderId}</td><td>${p.customerId}</td><td>${rs(p.amount)}</td>
-       <td>${tag(p.status)}</td><td>${p.message}</td></tr>`);
+        if (!products.length) {
+            container.textContent = 'No products available.';
+            return;
+        }
 
-    loadTable('/api/notifications', 'notifications', 3, n =>
-      `<tr><td>${n.id}</td><td>${n.customerId}</td><td>${n.message}</td></tr>`);
-  }
+        container.innerHTML = products.map(product => {
+            const stock = getStock(product.id);
 
-  function refresh() {
-    loadProducts().catch(e => showResult(false, 'Could not load products: ' + e.message));
-    loadTables();
-  }
+            return `
+                <div class="product ${
+                    selectedProduct?.id === product.id ? 'selected' : ''
+                }">
+                    <h3>${escapeHtml(product.name)}</h3>
+                    <p class="price">${rs(product.price)}</p>
+                    <p>Available: ${stock.available}</p>
+                    <button
+                        onclick="selectProduct(${product.id})"
+                        ${stock.available <= 0 ? 'disabled' : ''}>
+                        ${stock.available <= 0 ? 'Out of Stock' : 'View Product'}
+                    </button>
+                </div>
+            `;
+        }).join('');
+    }
 
-  refresh();
-  setInterval(refresh, 3000);   // update every 3 seconds
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, char => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        })[char]);
+    }
+
+    function selectProduct(productId) {
+        selectedProduct = products.find(p => p.id === productId);
+
+        if (!selectedProduct) return;
+
+        const stock = getStock(productId);
+
+        document.getElementById('productDetails').innerHTML = `
+            <h3>${escapeHtml(selectedProduct.name)}</h3>
+            <p>${escapeHtml(selectedProduct.description)}</p>
+            <p><strong>Price:</strong> ${rs(selectedProduct.price)}</p>
+            <p><strong>Available Quantity:</strong> ${stock.available}</p>
+        `;
+
+        document.getElementById('purchaseSection').style.display =
+            stock.available > 0 ? 'block' : 'none';
+
+        const quantityInput = document.getElementById('quantity');
+        quantityInput.max = stock.available;
+        quantityInput.value = 1;
+
+        updateTotal();
+        displayProducts();
+
+        document.getElementById('result').style.display = 'none';
+    }
+
+    function updateTotal() {
+        if (!selectedProduct) return;
+
+        const quantity = Number(
+            document.getElementById('quantity').value
+        );
+
+        document.getElementById('total').textContent =
+            rs(selectedProduct.price * quantity);
+    }
+
+    document.getElementById('quantity').addEventListener(
+        'input',
+        updateTotal
+    );
+
+    async function placeOrder() {
+        if (!selectedProduct) return;
+
+        const customerId = document.getElementById('customerId').value.trim();
+        const quantity = Number(document.getElementById('quantity').value);
+        const stock = getStock(selectedProduct.id);
+        const button = document.getElementById('buyButton');
+
+        if (!customerId) {
+            showResult(false, 'Please enter your customer ID.');
+            return;
+        }
+
+        if (!Number.isInteger(quantity) || quantity < 1 ||
+            quantity > stock.available) {
+            showResult(false, 'Please enter a valid quantity within available stock.');
+            return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Processing Payment...';
+
+        try {
+            const response = await fetch('/api/orders', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    customerId: customerId,
+                    productId: selectedProduct.id,
+                    quantity: quantity
+                })
+            });
+
+            const order = await response.json();
+
+            if (response.ok && order.status === 'CONFIRMED') {
+                showResult(
+                    true,
+                    `Order Successful! Order ID: ${order.id}. ` +
+                    `Product: ${selectedProduct.name}. ` +
+                    `Quantity: ${quantity}. Total: ${rs(order.totalAmount)}. ` +
+                    `Payment completed successfully.`
+                );
+            } else {
+                showResult(
+                    false,
+                    order.message || order.detail ||
+                    'Order or payment could not be completed.'
+                );
+            }
+
+            await loadProducts();
+
+            if (selectedProduct) {
+                selectProduct(selectedProduct.id);
+            }
+
+        } catch (error) {
+            showResult(false, 'Unable to process your order. Please try again.');
+        } finally {
+            button.disabled = false;
+            button.textContent = 'Place Order & Pay';
+        }
+    }
+
+    function showResult(success, message) {
+        const result = document.getElementById('result');
+
+        result.className = success ? 'success' : 'error';
+        result.textContent = message;
+    }
+
+    loadProducts();
 </script>
+
 </body>
 </html>

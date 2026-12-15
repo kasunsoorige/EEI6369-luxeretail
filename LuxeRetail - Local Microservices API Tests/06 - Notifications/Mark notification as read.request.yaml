@@ -1,0 +1,12 @@
+$kind: http-request
+description: Run Get all notifications first. This updates the notification's isRead field.
+url: "{{notificationBaseUrl}}/api/notifications/{{notificationId}}/read"
+method: PATCH
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Notification marked as read (HTTP 200)", function () {
+          pm.expect(pm.response.code).to.be.oneOf([200, 204]);
+      });
+    language: text/javascript
+order: 2000

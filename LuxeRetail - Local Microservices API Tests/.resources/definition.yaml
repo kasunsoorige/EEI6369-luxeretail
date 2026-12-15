@@ -1,0 +1,13 @@
+$kind: collection
+description: "Local integration-test collection for LuxeRetail. Targets the five Spring Boot services on localhost ports 8081-8085. Run the requests in order: health checks, product/inventory reads, place order, then verify order/payment/notification/inventory. The Place Order request automatically stores orderId for later requests. This collection performs real writes against your local databases."
+variables:
+  productBaseUrl: http://localhost:8081
+  inventoryBaseUrl: http://localhost:8082
+  orderBaseUrl: http://localhost:8083
+  paymentBaseUrl: http://localhost:8084
+  notificationBaseUrl: http://localhost:8085
+  productId: "2"
+  quantity: "1"
+  customerId: postman-integration-test-001
+  orderId: ""
+  notificationId: ""

@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.luxeretail.notification.NotificationServiceTest
 -------------------------------------------------------------------------------
-Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.853 s -- in com.luxeretail.notification.NotificationServiceTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.016 s -- in com.luxeretail.notification.NotificationServiceTest

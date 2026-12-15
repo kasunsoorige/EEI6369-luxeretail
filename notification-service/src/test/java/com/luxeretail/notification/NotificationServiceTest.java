@@ -19,8 +19,19 @@ class NotificationServiceTest {
 
     @Test
     void sentMessagesAreRemembered() {
-        service.send(new NotificationRequest("kasun", 1L, "Your order #1 is confirmed!"));
-        service.send(new NotificationRequest("nimali", 2L, "Your order #2 is confirmed!"));
+        service.send(new NotificationRequest(
+                "kasun",
+                1L,
+                "ORDER_CONFIRMED",
+                "Your order #1 is confirmed!"
+        ));
+
+        service.send(new NotificationRequest(
+                "nimali",
+                2L,
+                "ORDER_CONFIRMED",
+                "Your order #2 is confirmed!"
+        ));
 
         assertThat(service.findAll()).hasSize(2);
         assertThat(service.findAll().get(0).customerId()).isEqualTo("kasun");

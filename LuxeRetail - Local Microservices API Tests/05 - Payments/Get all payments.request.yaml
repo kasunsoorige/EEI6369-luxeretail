@@ -1,0 +1,19 @@
+$kind: http-request
+description: Finds the payment associated with the saved orderId.
+url: "{{paymentBaseUrl}}/api/payments"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+      const body = pm.response.json();
+      const rows = Array.isArray(body) ? body : [body];
+      const orderId = String(pm.collectionVariables.get("orderId"));
+      const payment = rows.find(p => String(p.orderId) === orderId);
+      pm.test("Payment for created order exists", function () { pm.expect(payment, "payment for order " + orderId).to.exist; });
+      if (payment) {
+          pm.test("Payment status is SUCCESS", function () { pm.expect(payment.status).to.eql("SUCCESS"); });
+          pm.test("Payment amount is LKR 15000", function () { pm.expect(Number(payment.amount)).to.eql(15000); });
+      }
+    language: text/javascript
+order: 1000

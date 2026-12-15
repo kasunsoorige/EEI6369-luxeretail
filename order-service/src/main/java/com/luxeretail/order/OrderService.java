@@ -12,39 +12,25 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * THE CHECKOUT - this is where all the microservices work together.
- *
- *   1. Ask PRODUCT for the price             (GET  product-service /api/products/{id})
- *   2. Ask INVENTORY to put the items aside  (POST inventory-service /api/inventory/reserve)
- *        not enough? -> OUT_OF_STOCK, stop. Nothing was charged.
- *   3. Ask PAYMENT to charge the customer    (POST payment-service /api/payments/process)
- *        declined?   -> tell INVENTORY to give the items back -> PAYMENT_FAILED
- *   4. CONFIRMED! Ask NOTIFICATION to send a message (POST notification-service /api/notifications)
- *
- * Step 3's "give the items back" is called a COMPENSATING ACTION. Each service
- * has its OWN database, so we can't undo everything with one database "rollback".
- * Instead we undo each finished step by hand. This pattern is called a SAGA.
- *
- * The order is saved in order_db as PENDING before step 2, so it gets its
- * id from the database. That id is sent to the Payment Service, which uses it
- * to make sure one order is never charged twice. At the end the row is
- * updated with the final status.
- */
 @Service
 public class OrderService {
 
-    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+    private static final Logger log =
+            LoggerFactory.getLogger(OrderService.class);
 
     private final ProductClient productClient;
     private final InventoryClient inventoryClient;
     private final PaymentClient paymentClient;
     private final NotificationClient notificationClient;
-
     private final OrderRepository orders;
 
-    public OrderService(OrderRepository orders, ProductClient productClient, InventoryClient inventoryClient,
-                        PaymentClient paymentClient, NotificationClient notificationClient) {
+    public OrderService(
+            OrderRepository orders,
+            ProductClient productClient,
+            InventoryClient inventoryClient,
+            PaymentClient paymentClient,
+            NotificationClient notificationClient) {
+
         this.orders = orders;
         this.productClient = productClient;
         this.inventoryClient = inventoryClient;
@@ -53,59 +39,263 @@ public class OrderService {
     }
 
     public Order placeOrder(OrderRequest request) {
-        checkRequest(request);
-        String customer = request.customerId();
+
+        String customer = request.customerId().trim();
         Long productId = request.productId();
         int quantity = request.quantity();
 
-        // ---- Step 1: price comes from the Product Service, never from the browser ----
-        ProductClient.ProductInfo product = productClient.getProduct(productId);
-        BigDecimal total = product.price().multiply(BigDecimal.valueOf(quantity));
+        // STEP 1: Retrieve trusted product details.
+        ProductClient.ProductInfo product =
+                productClient.getProduct(productId);
 
-        // Save the order now, so it has an id (from the database) for the next steps
-        Order order = orders.save(new Order(null, customer, productId, product.name(), quantity, total,
-                "PENDING", "Checkout in progress", Instant.now()));
+        BigDecimal total = product.price()
+                .multiply(BigDecimal.valueOf(quantity));
+
+        // STEP 2: Create pending order.
+        Instant now = Instant.now();
+
+        Order order = orders.save(new Order(
+                null,
+                customer,
+                productId,
+                product.name(),
+                quantity,
+                total,
+                "PENDING",
+                "Checkout in progress",
+                now,
+                now
+        ));
+
         Long orderId = order.id();
-        log.info("Order {}: {} wants {} x {} (total {})", orderId, customer, quantity, product.name(), total);
 
-        // ---- Step 2: reserve stock ----
+        log.info("Order {} created for customer {}", orderId, customer);
+
+        // STEP 3: Reserve inventory.
         try {
-            inventoryClient.reserve(productId, quantity);
+            inventoryClient.reserve(orderId, productId, quantity);
+
         } catch (InventoryClient.OutOfStockException e) {
-            return finish(order, "OUT_OF_STOCK", e.getMessage());
-        } catch (RestClientException inventoryServiceDown) {
-            finish(order, "FAILED", "Inventory service is unavailable. Nothing was charged.");
-            throw inventoryServiceDown;   // ErrorHandler replies 503, as before
+
+            order = finish(order, "OUT_OF_STOCK", e.getMessage());
+
+            sendNotification(
+                    customer,
+                    orderId,
+                    "ORDER_FAILED",
+                    "Your order #" + orderId
+                            + " could not be completed because the requested stock is unavailable."
+            );
+
+            return order;
+
+        } catch (RestClientException e) {
+
+            log.error(
+                    "Inventory reservation outcome is uncertain for order {}. Manual review required.",
+                    orderId,
+                    e
+            );
+
+            order = finish(
+                    order,
+                    "INVENTORY_REQUIRES_REVIEW",
+                    "Inventory reservation outcome could not be confirmed. Please reconcile the reservation before proceeding."
+            );
+
+            sendNotification(
+                    customer,
+                    orderId,
+                    "ORDER_REQUIRES_REVIEW",
+                    "We could not confirm the stock reservation for order #"
+                            + orderId
+                            + ". Please contact support."
+            );
+
+            return order;
         }
 
-        // ---- Step 3: take payment ----
+        // STEP 4: Process payment.
         PaymentClient.PaymentResult payment;
+
         try {
             payment = paymentClient.pay(orderId, customer, total);
-        } catch (RestClientException paymentServiceDown) {
-            inventoryClient.release(productId, quantity);   // compensate: undo step 2
-            return finish(order, "FAILED",
-                    "Payment service is unavailable. Your items were put back on the shelf.");
-        }
 
-        if (!payment.succeeded()) {
-            inventoryClient.release(productId, quantity);   // compensate: undo step 2
-            return finish(order, "PAYMENT_FAILED",
-                    payment.message() + ". Your items were put back on the shelf.");
-        }
-
-        // ---- Step 4: success! ----
-        order = finish(order, "CONFIRMED", "Thank you! Your order is confirmed.");
-
-        // A failed email must not cancel a paid order, so we only log the problem
-        try {
-            notificationClient.send(customer, orderId,
-                    "Hi " + customer + ", your order #" + orderId + " for " + quantity + " x "
-                            + product.name() + " is confirmed. Total: Rs. " + total);
         } catch (RestClientException e) {
-            log.warn("Order {} is confirmed but the notification could not be sent: {}", orderId, e.getMessage());
+
+            log.error(
+                    "Payment outcome is uncertain for order {}. Stock reservation retained.",
+                    orderId,
+                    e
+            );
+
+            order = finish(
+                    order,
+                    "PAYMENT_REQUIRES_REVIEW",
+                    "Payment outcome could not be confirmed. Reserved stock has been retained pending reconciliation."
+            );
+
+            sendNotification(
+                    customer,
+                    orderId,
+                    "ORDER_REQUIRES_REVIEW",
+                    "We could not confirm the payment outcome for order #"
+                            + orderId
+                            + ". Please contact support before placing another order."
+            );
+
+            return order;
         }
+
+        // STEP 5: Handle an empty payment response.
+        if (payment == null) {
+
+            order = finish(
+                    order,
+                    "PAYMENT_REQUIRES_REVIEW",
+                    "Payment service returned an empty response. Reserved stock has been retained pending reconciliation."
+            );
+
+            sendNotification(
+                    customer,
+                    orderId,
+                    "ORDER_REQUIRES_REVIEW",
+                    "We could not confirm the payment outcome for order #"
+                            + orderId
+                            + ". Please contact support."
+            );
+
+            return order;
+        }
+
+        // STEP 6: Handle declined payment.
+        if (!payment.succeeded()) {
+
+            return compensate(
+                    order,
+                    "PAYMENT_FAILED",
+                    payment.message()
+            );
+        }
+
+        // STEP 7: Payment succeeded. Confirm inventory.
+        try {
+            inventoryClient.confirm(orderId);
+
+        } catch (RestClientException e) {
+
+            log.error(
+                    "Payment succeeded but inventory confirmation failed for order {}",
+                    orderId,
+                    e
+            );
+
+            order = finish(
+                    order,
+                    "CONFIRMATION_FAILED",
+                    "Payment succeeded, but stock confirmation requires recovery."
+            );
+
+            sendNotification(
+                    customer,
+                    orderId,
+                    "ORDER_FAILED",
+                    "Payment for order #" + orderId
+                            + " was successful, but stock confirmation is pending. Please contact support."
+            );
+
+            return order;
+        }
+
+        // STEP 8: Complete order.
+        order = finish(
+                order,
+                "CONFIRMED",
+                "Thank you! Your order is confirmed."
+        );
+
+        // STEP 9: Notify customer.
+        sendNotification(
+                customer,
+                orderId,
+                "ORDER_CONFIRMED",
+                "Hi " + customer
+                        + ", your order #" + orderId
+                        + " for " + quantity + " x "
+                        + product.name()
+                        + " is confirmed. Total: Rs. " + total
+        );
+
         return order;
+    }
+
+    // Compensating action: release inventory after confirmed payment failure.
+    private Order compensate(
+            Order order,
+            String status,
+            String reason) {
+
+        Order result;
+
+        try {
+            inventoryClient.release(order.id());
+
+            result = finish(
+                    order,
+                    status,
+                    reason + " Reserved stock was released."
+            );
+
+        } catch (RestClientException e) {
+
+            log.error(
+                    "Stock release failed for order {}",
+                    order.id(),
+                    e
+            );
+
+            result = finish(
+                    order,
+                    "FAILED",
+                    reason + " Stock release requires recovery."
+            );
+        }
+
+        sendNotification(
+                result.customerId(),
+                result.id(),
+                "ORDER_FAILED",
+                "Your order #" + result.id()
+                        + " could not be completed. "
+                        + result.message()
+        );
+
+        return result;
+    }
+
+    // Notification errors must never reverse an order outcome.
+    private void sendNotification(
+            String customerId,
+            Long orderId,
+            String type,
+            String message) {
+
+        try {
+            notificationClient.send(
+                    customerId,
+                    orderId,
+                    type,
+                    message
+            );
+
+        } catch (RestClientException e) {
+
+            log.warn(
+                    "Notification failed for order {}: {}",
+                    orderId,
+                    e.getMessage()
+            );
+        }
     }
 
     public List<Order> findAll() {
@@ -114,26 +304,23 @@ public class OrderService {
 
     public Order findById(Long id) {
         return orders.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order " + id + " not found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Order " + id + " not found"
+                ));
     }
 
-    /** Saves the final status of the order (an UPDATE of its row). */
-    private Order finish(Order order, String status, String message) {
-        Order finished = orders.save(order.withStatus(status, message));
+    private Order finish(
+            Order order,
+            String status,
+            String message) {
+
+        Order finished = orders.save(
+                order.withStatus(status, message)
+        );
+
         log.info("Order {} -> {}", finished.id(), status);
-        return finished;
-    }
 
-    private static void checkRequest(OrderRequest request) {
-        if (request.customerId() == null || request.customerId().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "customerId is required");
-        }
-        if (request.productId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "productId is required");
-        }
-        if (request.quantity() < 1 || request.quantity() > 10) {
-            // Flash-sale rule: max 10 of one item per order, so one person can't buy everything
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "quantity must be between 1 and 10");
-        }
+        return finished;
     }
 }

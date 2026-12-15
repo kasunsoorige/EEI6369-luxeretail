@@ -1,3 +1,4 @@
+
 package com.luxeretail.inventory;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -16,10 +17,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Runs against an in-memory H2 database (profile "test") with the same
- * tables and sample stock that Flyway creates in PostgreSQL.
- */
 @SpringBootTest
 @ActiveProfiles("test")
 class InventoryServiceTest {
@@ -30,64 +27,71 @@ class InventoryServiceTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    /** Put the sample stock back before every test, so tests don't affect each other. */
     @BeforeEach
     void resetStock() {
+        jdbc.update("DELETE FROM stock_reservations");
         jdbc.update("UPDATE stock SET available = 10, reserved = 0 WHERE product_id = 1");
         jdbc.update("UPDATE stock SET available = 25, reserved = 0 WHERE product_id = 2");
-        jdbc.update("UPDATE stock SET available = 5,  reserved = 0 WHERE product_id = 3");
+        jdbc.update("UPDATE stock SET available = 5, reserved = 0 WHERE product_id = 3");
     }
 
     @Test
     void reserveMovesItemsFromAvailableToReserved() {
-        Stock after = service.reserve(1L, 2);
+        Stock after = service.reserve(new ReserveStockRequest(1001L, 1L, 2));
+
         assertThat(after.available()).isEqualTo(8);
         assertThat(after.reserved()).isEqualTo(2);
     }
 
     @Test
     void releaseGivesItemsBack() {
-        service.reserve(1L, 2);
-        Stock after = service.release(1L, 2);
+        service.reserve(new ReserveStockRequest(1002L, 1L, 2));
+
+        Stock after = service.release(1002L);
+
         assertThat(after.available()).isEqualTo(10);
         assertThat(after.reserved()).isZero();
     }
 
     @Test
     void cannotReserveMoreThanAvailable() {
-        assertThatThrownBy(() -> service.reserve(3L, 6))
+        assertThatThrownBy(() ->
+                service.reserve(new ReserveStockRequest(1003L, 3L, 6)))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void unknownProductIsNotFound() {
-        assertThatThrownBy(() -> service.reserve(99L, 1))
+        assertThatThrownBy(() ->
+                service.reserve(new ReserveStockRequest(1004L, 99L, 1)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("No stock record");
     }
 
-    /**
-     * The flash-sale test: 100 shoppers try to buy the 5 smart watches at the same time.
-     * Exactly 5 must succeed - never more.
-     */
     @Test
     void neverOversellsUnderHeavyTraffic() throws InterruptedException {
         AtomicInteger sold = new AtomicInteger();
         ExecutorService shoppers = Executors.newFixedThreadPool(20);
 
         for (int i = 0; i < 100; i++) {
+            long orderId = 2000L + i;
+
             shoppers.submit(() -> {
                 try {
-                    service.reserve(3L, 1);
+                    service.reserve(
+                            new ReserveStockRequest(orderId, 3L, 1)
+                    );
                     sold.incrementAndGet();
                 } catch (ResponseStatusException outOfStock) {
-                    // expected for 95 of the shoppers
+                    // Expected for shoppers who cannot reserve stock.
                 }
             });
         }
-        shoppers.shutdown();
-        shoppers.awaitTermination(30, TimeUnit.SECONDS);
 
+        shoppers.shutdown();
+        boolean finished = shoppers.awaitTermination(30, TimeUnit.SECONDS);
+
+        assertThat(finished).isTrue();
         assertThat(sold.get()).isEqualTo(5);
         assertThat(service.find(3L).available()).isZero();
         assertThat(service.find(3L).reserved()).isEqualTo(5);
