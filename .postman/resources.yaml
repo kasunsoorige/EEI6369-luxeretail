@@ -4,4 +4,4 @@ workspace:
 
 localResources:
   collections:
-    - ../LuxeRetail - Local Microservices API Tests
+    - ../api-tests
