@@ -1,3 +1,0 @@
-$kind: collection
-description: Verify the order confirmation notification and optionally mark it as read.
-order: 6000

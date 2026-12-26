@@ -1,4 +1,0 @@
-$kind: http-request
-url: "{{productBaseUrl}}/api/products/{{productId}}"
-method: GET
-order: 2000

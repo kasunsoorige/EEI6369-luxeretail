@@ -1,3 +1,0 @@
-$kind: collection
-description: Place a real order and retrieve it. Place Order writes to the local databases.
-order: 4000
