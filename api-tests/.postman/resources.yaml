@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: 8c53e576-7341-4d12-86cd-3a86118afefb
+
+localResources:
+  collections:
+    - ../LuxeRetail - API Integration Tests
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
+cloudResources:
+  collections:
+    ../LuxeRetail - API Integration Tests: a8b2b9d4-6c52-4f6f-9c6b-7b9c9d7a1201

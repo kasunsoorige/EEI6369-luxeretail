@@ -1,5 +1,4 @@
 $kind: http-request
-description: ""
 url: "{{orderBaseUrl}}/api/orders"
 method: GET
 scripts:
