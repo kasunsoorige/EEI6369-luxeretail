@@ -6,6 +6,7 @@ import org.springframework.data.relational.core.mapping.Table;
 
 import java.time.OffsetDateTime;
 
+/** Persists the product, quantity, status, and timestamps for an order reservation. */
 @Table("stock_reservations")
 public record StockReservation(
         @Id Long orderId,

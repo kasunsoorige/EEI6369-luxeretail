@@ -27,6 +27,7 @@ class InventoryServiceTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    /** Clears prior reservations and restores the seeded test stock levels. */
     @BeforeEach
     void resetStock() {
         jdbc.update("DELETE FROM stock_reservations");
@@ -35,6 +36,7 @@ class InventoryServiceTest {
         jdbc.update("UPDATE stock SET available = 5, reserved = 0 WHERE product_id = 3");
     }
 
+    /** Moves the requested quantity from available stock into the reserved count. */
     @Test
     void reserveMovesItemsFromAvailableToReserved() {
         Stock after = service.reserve(new ReserveStockRequest(1001L, 1L, 2));
@@ -43,6 +45,7 @@ class InventoryServiceTest {
         assertThat(after.reserved()).isEqualTo(2);
     }
 
+    /** Returns an active reservation's quantity to available stock. */
     @Test
     void releaseGivesItemsBack() {
         service.reserve(new ReserveStockRequest(1002L, 1L, 2));
@@ -53,6 +56,7 @@ class InventoryServiceTest {
         assertThat(after.reserved()).isZero();
     }
 
+    /** Rejects a request whose quantity exceeds the product's available stock. */
     @Test
     void cannotReserveMoreThanAvailable() {
         assertThatThrownBy(() ->
@@ -60,6 +64,7 @@ class InventoryServiceTest {
                 .isInstanceOf(ResponseStatusException.class);
     }
 
+    /** Reports a missing stock record when reserving for an unknown product. */
     @Test
     void unknownProductIsNotFound() {
         assertThatThrownBy(() ->
@@ -68,6 +73,7 @@ class InventoryServiceTest {
                 .hasMessageContaining("No stock record");
     }
 
+    /** Confirms concurrent requests cannot reserve more units than are in stock. */
     @Test
     void neverOversellsUnderHeavyTraffic() throws InterruptedException {
         AtomicInteger sold = new AtomicInteger();
@@ -83,7 +89,7 @@ class InventoryServiceTest {
                     );
                     sold.incrementAndGet();
                 } catch (ResponseStatusException outOfStock) {
-                    // Expected for shoppers who cannot reserve stock.
+                    // Out-of-stock responses are expected once all units are reserved.
                 }
             });
         }

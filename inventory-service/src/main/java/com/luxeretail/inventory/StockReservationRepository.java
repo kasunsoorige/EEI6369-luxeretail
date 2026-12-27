@@ -9,6 +9,7 @@ public interface StockReservationRepository
         extends CrudRepository<StockReservation, Long>,
                 StockReservationRepositoryCustom {
 
+    /** Changes an order's status from RESERVED to CONFIRMED, if still active. */
     @Modifying
     @Query("""
             UPDATE stock_reservations
@@ -19,6 +20,7 @@ public interface StockReservationRepository
             """)
     int confirm(@Param("orderId") Long orderId);
 
+    /** Changes an order's status from RESERVED to RELEASED, if still active. */
     @Modifying
     @Query("""
             UPDATE stock_reservations

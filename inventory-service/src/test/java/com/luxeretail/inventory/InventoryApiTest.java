@@ -17,7 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Calls the REST API and checks how a reservation moves between its states. */
+/** Verifies inventory endpoint responses and reservation state transitions. */
 @SpringBootTest
 @ActiveProfiles("test")
 class InventoryApiTest {
@@ -30,6 +30,7 @@ class InventoryApiTest {
 
     private MockMvc api;
 
+    /** Creates the API client and restores the test database to its baseline state. */
     @BeforeEach
     void resetStock() {
         api = MockMvcBuilders.webAppContextSetup(context).build();
@@ -39,6 +40,7 @@ class InventoryApiTest {
         jdbc.update("UPDATE stock SET available = 5, reserved = 0 WHERE product_id = 3");
     }
 
+    /** Sends a reserve request with the supplied order, product, and quantity. */
     private ResultActions reserve(long orderId, long productId, int quantity) throws Exception {
         return api.perform(post("/api/inventory/reserve")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -46,18 +48,21 @@ class InventoryApiTest {
                         .formatted(orderId, productId, quantity)));
     }
 
+    /** Sends a confirmation or release request for the supplied order. */
     private ResultActions change(String action, long orderId) throws Exception {
         return api.perform(post("/api/inventory/" + action)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderId\":%d}".formatted(orderId)));
     }
 
+    /** Verifies that a response contains the expected available and reserved counts. */
     private static void expectStock(ResultActions result, int available, int reserved) throws Exception {
         result.andExpect(status().isOk())
                 .andExpect(jsonPath("$.available").value(available))
                 .andExpect(jsonPath("$.reserved").value(reserved));
     }
 
+    /** Checks that stock listing, product lookup, and missing-product responses work. */
     @Test
     void listsStockAndFindsOneProduct() throws Exception {
         api.perform(get("/api/inventory"))
@@ -69,12 +74,14 @@ class InventoryApiTest {
         api.perform(get("/api/inventory/99")).andExpect(status().isNotFound());
     }
 
+    /** Ensures repeating an identical reservation does not reserve stock twice. */
     @Test
     void repeatedReserveOnlyTakesStockOnce() throws Exception {
         expectStock(reserve(1, 1, 2), 8, 2);
         expectStock(reserve(1, 1, 2), 8, 2);
     }
 
+    /** Rejects reuse of an order ID with a different product or quantity. */
     @Test
     void sameOrderCannotReserveSomethingDifferent() throws Exception {
         reserve(1, 1, 2);
@@ -83,6 +90,7 @@ class InventoryApiTest {
         reserve(1, 2, 2).andExpect(status().isConflict());
     }
 
+    /** Ensures confirmation consumes the reserved count once and prevents release. */
     @Test
     void confirmConsumesReservedStockOnlyOnce() throws Exception {
         reserve(1, 1, 2);
@@ -93,6 +101,7 @@ class InventoryApiTest {
         change("release", 1).andExpect(status().isConflict());
     }
 
+    /** Ensures release restores stock once and prevents later confirmation or reservation. */
     @Test
     void releaseRestoresStockOnlyOnce() throws Exception {
         reserve(1, 1, 2);
@@ -103,12 +112,14 @@ class InventoryApiTest {
         reserve(1, 1, 2).andExpect(status().isConflict());
     }
 
+    /** Returns not-found responses when an order has no reservation. */
     @Test
     void unknownReservationIsNotFound() throws Exception {
         change("confirm", 404).andExpect(status().isNotFound());
         change("release", 404).andExpect(status().isNotFound());
     }
 
+    /** Rejects non-positive quantities and order IDs through request validation. */
     @Test
     void invalidRequestsAreRejected() throws Exception {
         reserve(1, 1, 0).andExpect(status().isBadRequest());

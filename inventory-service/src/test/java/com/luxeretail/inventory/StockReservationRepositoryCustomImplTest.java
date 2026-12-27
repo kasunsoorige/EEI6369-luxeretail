@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 class StockReservationRepositoryCustomImplTest {
 
+    /** Verifies the database connection is returned to the pool after product detection. */
     @Test
     void returnsItsConnectionToThePool() {
         try (HikariDataSource pool = new HikariDataSource()) {
@@ -26,6 +27,7 @@ class StockReservationRepositoryCustomImplTest {
         }
     }
 
+    /** Uses PostgreSQL's conflict-safe insert when creating a reservation. */
     @Test
     void usesOnConflictOnPostgres() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);

@@ -15,6 +15,7 @@ public class InventoryService {
     private final StockRepository stock;
     private final StockReservationRepository reservations;
 
+    /** Creates the service with repositories for stock and reservation records. */
     public InventoryService(
             StockRepository stock,
             StockReservationRepository reservations) {
@@ -22,10 +23,12 @@ public class InventoryService {
         this.reservations = reservations;
     }
 
+    /** Returns stock for every product in ascending product-ID order. */
     public List<Stock> findAll() {
         return stock.findAll(Sort.by("productId"));
     }
 
+    /** Returns the stock record for a product, or responds with 404 if it is absent. */
     public Stock find(Long productId) {
         return stock.findById(productId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -34,6 +37,11 @@ public class InventoryService {
                 ));
     }
 
+    /**
+     * Creates an idempotent reservation and moves its quantity from available
+     * stock to reserved stock. Conflicting or insufficient reservations fail
+     * with HTTP 409.
+     */
     @Transactional
     public Stock reserve(ReserveStockRequest request) {
 
@@ -83,48 +91,55 @@ public class InventoryService {
         return find(request.productId());
     }
 
-@Transactional
-public Stock confirm(Long orderId) {
+    /**
+     * Confirms an existing reservation and removes its quantity from reserved
+     * stock. Repeated confirmation returns the current stock without consuming
+     * the quantity again.
+     */
+    @Transactional
+    public Stock confirm(Long orderId) {
 
-    StockReservation reservation = reservations.findById(orderId)
-            .orElseThrow(() -> new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Reservation not found for order " + orderId
-            ));
+        StockReservation reservation = reservations.findById(orderId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Reservation not found for order " + orderId
+                ));
 
-    if ("CONFIRMED".equals(reservation.status())) {
+        if ("CONFIRMED".equals(reservation.status())) {
+            return find(reservation.productId());
+        }
+
+        if (!"RESERVED".equals(reservation.status())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Reservation cannot be confirmed: " + reservation.status()
+            );
+        }
+
+        if (reservations.confirm(orderId) == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Unable to confirm reservation"
+            );
+        }
+
+        if (stock.consumeReserved(
+                reservation.productId(),
+                reservation.quantity()
+        ) == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Unable to consume reserved stock"
+            );
+        }
+
         return find(reservation.productId());
     }
 
-    if (!"RESERVED".equals(reservation.status())) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Reservation cannot be confirmed: " + reservation.status()
-        );
-    }
-
-    // First, change the reservation status.
-    if (reservations.confirm(orderId) == 0) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Unable to confirm reservation"
-        );
-    }
-
-    // Then consume the reserved quantity.
-    if (stock.consumeReserved(
-            reservation.productId(),
-            reservation.quantity()
-    ) == 0) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Unable to consume reserved stock"
-        );
-    }
-
-    return find(reservation.productId());
-}
-
+    /**
+     * Marks an active reservation as released and returns its quantity to
+     * available stock. Repeated release returns the current stock unchanged.
+     */
     @Transactional
     public Stock release(Long orderId) {
 
@@ -165,6 +180,7 @@ public Stock confirm(Long orderId) {
         return find(reservation.productId());
     }
 
+    /** Rejects a reservation quantity that cannot represent a positive stock amount. */
     private static void checkQuantity(int quantity) {
         if (quantity <= 0) {
             throw new ResponseStatusException(
