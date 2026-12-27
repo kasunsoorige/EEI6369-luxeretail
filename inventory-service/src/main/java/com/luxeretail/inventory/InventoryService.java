@@ -1,3 +1,4 @@
+
 package com.luxeretail.inventory;
 
 import org.springframework.data.domain.Sort;
@@ -8,29 +9,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
-/**
- * Keeps track of stock and makes sure we NEVER sell more than we have.
- *
- * THE FLASH-SALE PROBLEM:
- * 5 watches left, 100 people click "Buy" at the same moment.
- * If two requests both read "5 left" and both write "4 left", we have sold
- * 2 watches but only counted 1. Do that enough times and we oversell.
- *
- * THE FIX:
- * We never do "read, then write" in Java. We send PostgreSQL one statement:
- *     UPDATE stock SET available = available - 2 ... WHERE available >= 2
- * The database locks the row, checks and subtracts in one step, and tells us
- * whether a row was changed. If not, there wasn't enough stock.
- * This works no matter how many copies of the Inventory Service are running,
- * because they all share the same database. (See StockRepository.)
- */
 @Service
 public class InventoryService {
 
     private final StockRepository stock;
+    private final StockReservationRepository reservations;
 
-    public InventoryService(StockRepository stock) {
+    public InventoryService(
+            StockRepository stock,
+            StockReservationRepository reservations) {
         this.stock = stock;
+        this.reservations = reservations;
     }
 
     public List<Stock> findAll() {
@@ -39,37 +28,149 @@ public class InventoryService {
 
     public Stock find(Long productId) {
         return stock.findById(productId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "No stock record for product " + productId));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "No stock record for product " + productId
+                ));
     }
 
-    /** Puts items aside for a customer. Fails with 409 Conflict if there aren't enough. */
     @Transactional
-    public Stock reserve(Long productId, int quantity) {
-        checkQuantity(quantity);
-        if (stock.reserve(productId, quantity) == 0) {
-            // Nothing changed: either the product is unknown (404) or stock is too low (409)
-            Stock current = find(productId);
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Not enough stock: only " + current.available() + " left");
+    public Stock reserve(ReserveStockRequest request) {
+
+        checkQuantity(request.quantity());
+
+        int created = reservations.createIfAbsent(
+                request.orderId(),
+                request.productId(),
+                request.quantity()
+        );
+
+        if (created == 0) {
+            StockReservation existing = reservations.findById(request.orderId())
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Unable to create reservation"
+                    ));
+
+            if (!existing.productId().equals(request.productId())
+                    || existing.quantity() != request.quantity()) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Order already has a different stock reservation"
+                );
+            }
+
+            if ("RESERVED".equals(existing.status())
+                    || "CONFIRMED".equals(existing.status())) {
+                return find(existing.productId());
+            }
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This order's reservation has already been released"
+            );
         }
-        return find(productId);
+
+        if (stock.reserve(request.productId(), request.quantity()) == 0) {
+            Stock current = find(request.productId());
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Not enough stock: only " + current.available() + " left"
+            );
+        }
+
+        return find(request.productId());
     }
 
-    /** Gives reserved items back to the shelf (used when a payment fails). */
+@Transactional
+public Stock confirm(Long orderId) {
+
+    StockReservation reservation = reservations.findById(orderId)
+            .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Reservation not found for order " + orderId
+            ));
+
+    if ("CONFIRMED".equals(reservation.status())) {
+        return find(reservation.productId());
+    }
+
+    if (!"RESERVED".equals(reservation.status())) {
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Reservation cannot be confirmed: " + reservation.status()
+        );
+    }
+
+    // First, change the reservation status.
+    if (reservations.confirm(orderId) == 0) {
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Unable to confirm reservation"
+        );
+    }
+
+    // Then consume the reserved quantity.
+    if (stock.consumeReserved(
+            reservation.productId(),
+            reservation.quantity()
+    ) == 0) {
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Unable to consume reserved stock"
+        );
+    }
+
+    return find(reservation.productId());
+}
+
     @Transactional
-    public Stock release(Long productId, int quantity) {
-        checkQuantity(quantity);
-        if (stock.release(productId, quantity) == 0) {
-            find(productId);   // throws 404 if the product is unknown
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Can't release more than is reserved");
+    public Stock release(Long orderId) {
+
+        StockReservation reservation = reservations.findById(orderId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Reservation not found for order " + orderId
+                ));
+
+        if ("RELEASED".equals(reservation.status())) {
+            return find(reservation.productId());
         }
-        return find(productId);
+
+        if (!"RESERVED".equals(reservation.status())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Reservation cannot be released: " + reservation.status()
+            );
+        }
+
+        if (reservations.release(orderId) == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Unable to release reservation"
+            );
+        }
+
+        if (stock.release(
+                reservation.productId(),
+                reservation.quantity()
+        ) == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Unable to restore reserved stock"
+            );
+        }
+
+        return find(reservation.productId());
     }
 
     private static void checkQuantity(int quantity) {
         if (quantity <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantity must be at least 1");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Quantity must be at least 1"
+            );
         }
     }
 }

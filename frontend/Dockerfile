@@ -11,7 +11,6 @@ USER 101
 
 # The shop web page
 COPY index.html /usr/share/nginx/html/index.html
-COPY api-lab.html /usr/share/nginx/html/api-lab.html
 
 # API gateway routing rules
 COPY templates/default.conf.template /etc/nginx/templates/default.conf.template
@@ -21,4 +20,4 @@ EXPOSE 8080
 
 # Health check
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://localhost:8080/ > /dev/null || exit 1
+  CMD wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1

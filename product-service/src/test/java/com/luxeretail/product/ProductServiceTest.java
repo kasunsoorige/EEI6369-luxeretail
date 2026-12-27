@@ -1,3 +1,4 @@
+
 package com.luxeretail.product;
 
 import org.junit.jupiter.api.Test;
@@ -12,15 +13,6 @@ import java.math.BigDecimal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Automatic checks that run with "mvnw test".
- * If someone breaks the code later, these tests fail and the pipeline stops.
- *
- * @SpringBootTest starts the service with the "test" profile, which uses an
- * in-memory H2 database (see src/test/resources/application-test.properties).
- * Flyway creates the tables and sample data exactly like in PostgreSQL.
- * @Transactional undoes each test's changes afterwards, so tests don't affect each other.
- */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -47,7 +39,15 @@ class ProductServiceTest {
 
     @Test
     void addsNewProductWithNextId() {
-        Product added = service.add("Tablet", "10 inch tablet", new BigDecimal("90000.00"));
+
+        CreateProductRequest request = new CreateProductRequest(
+                "Tablet",
+                "10 inch tablet",
+                new BigDecimal("90000.00")
+        );
+
+        Product added = service.add(request);
+
         assertThat(added.id()).isGreaterThan(3L);
         assertThat(service.findById(added.id()).name()).isEqualTo("Tablet");
     }
