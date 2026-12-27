@@ -1,29 +1,3 @@
-# =====================================================================
-#  docker-compose.yml - start the WHOLE LuxeRetail system with one command:
-#
-#      docker compose up --build
-#
-#  then open http://localhost:8080 in your browser.
-#
-#  What runs (11 containers):
-#    5 PostgreSQL databases  - one per microservice ("database per service")
-#    5 Spring Boot services  - each one talks ONLY to its own database
-#    1 frontend (nginx)      - the web page + API gateway
-#
-#  Two private networks keep things tidy and safer:
-#    app-net   frontend <-> services   (the services also call each other here,
-#                                       e.g. order-service -> http://product-service:8081)
-#    data-net  services <-> databases  (the frontend can't reach any database)
-#  On a network every container can reach the others BY NAME - that's why
-#  the URLs below use names like product-db, not localhost.
-#
-#  Data is kept in named VOLUMES (product-db-data, ...), so it survives
-#  "docker compose down" and restarts. To wipe everything and start fresh
-#  with the sample data:   docker compose down -v
-#
-#  Passwords: the defaults below are for a laptop demo. To change them,
-#  copy .env.example to .env and edit it (Compose reads .env automatically).
-# =====================================================================
 
 # ---- Reusable blocks ("x-..." is ignored by Compose; "&name" defines, "*name" reuses) ----
 x-postgres: &postgres
