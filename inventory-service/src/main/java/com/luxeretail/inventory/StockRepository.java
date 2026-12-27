@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 public interface StockRepository extends ListCrudRepository<Stock, Long>,
         ListPagingAndSortingRepository<Stock, Long> {
 
+    /** Atomically moves quantity from available stock to reserved stock. */
     @Modifying
     @Query("""
             UPDATE stock
@@ -20,6 +21,7 @@ public interface StockRepository extends ListCrudRepository<Stock, Long>,
             """)
     int reserve(@Param("productId") Long productId, @Param("quantity") int quantity);
 
+    /** Atomically returns quantity from reserved stock to available stock. */
     @Modifying
     @Query("""
             UPDATE stock
@@ -30,6 +32,7 @@ public interface StockRepository extends ListCrudRepository<Stock, Long>,
             """)
     int release(@Param("productId") Long productId, @Param("quantity") int quantity);
 
+    /** Removes quantity from reserved stock after an order is confirmed. */
     @Modifying
     @Query("""
             UPDATE stock

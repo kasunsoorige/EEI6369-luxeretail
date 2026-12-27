@@ -11,16 +11,17 @@ public class StockReservationRepositoryCustomImpl
     private final JdbcTemplate jdbc;
     private final boolean postgres;
 
+    /** Detects the active database product to select a compatible insert strategy. */
     public StockReservationRepositoryCustomImpl(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
 
-        // JdbcTemplate gives the connection back to the pool when the callback ends
         String database = jdbc.execute((ConnectionCallback<String>) connection ->
                 connection.getMetaData().getDatabaseProductName());
 
         this.postgres = "PostgreSQL".equalsIgnoreCase(database);
     }
 
+    /** Inserts a RESERVED record only if the order has no reservation already. */
     @Override
     public int createIfAbsent(
             Long orderId,
