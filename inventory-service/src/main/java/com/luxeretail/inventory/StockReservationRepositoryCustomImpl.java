@@ -1,5 +1,6 @@
 package com.luxeretail.inventory;
 
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -10,16 +11,14 @@ public class StockReservationRepositoryCustomImpl
     private final JdbcTemplate jdbc;
     private final boolean postgres;
 
-    public StockReservationRepositoryCustomImpl(JdbcTemplate jdbc)
-            throws java.sql.SQLException {
-
+    public StockReservationRepositoryCustomImpl(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
 
-        this.postgres = jdbc.getDataSource()
-                .getConnection()
-                .getMetaData()
-                .getDatabaseProductName()
-                .equalsIgnoreCase("PostgreSQL");
+        // JdbcTemplate gives the connection back to the pool when the callback ends
+        String database = jdbc.execute((ConnectionCallback<String>) connection ->
+                connection.getMetaData().getDatabaseProductName());
+
+        this.postgres = "PostgreSQL".equalsIgnoreCase(database);
     }
 
     @Override
