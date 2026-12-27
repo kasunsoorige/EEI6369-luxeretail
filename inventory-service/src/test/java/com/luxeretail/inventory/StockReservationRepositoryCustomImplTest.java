@@ -2,11 +2,11 @@ package com.luxeretail.inventory;
 
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -31,7 +31,7 @@ class StockReservationRepositoryCustomImplTest {
     @Test
     void usesOnConflictOnPostgres() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
-        when(jdbc.execute(any(ConnectionCallback.class))).thenReturn("PostgreSQL");
+        when(jdbc.execute(ArgumentMatchers.<ConnectionCallback<String>>any())).thenReturn("PostgreSQL");
         when(jdbc.update(contains("ON CONFLICT (order_id) DO NOTHING"), eq(1L), eq(2L), eq(3)))
                 .thenReturn(1);
 
